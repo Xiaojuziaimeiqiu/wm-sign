@@ -7,19 +7,42 @@ jobs:
   sign:
     runs-on: macos-15
     steps:
+      - name: info
+        run: |
+          sw_vers
+          which shortcuts || true
+
       - name: download
         run: |
           curl -fsSL "https://kj.wenshu.wang/unsigned" -o unsigned.shortcut
           ls -l unsigned.shortcut
-
-      - name: check
-        run: |
-          sw_vers
-          which shortcuts
+          head -c 100 unsigned.shortcut
 
       - name: sign
         run: |
-          shortcuts sign --mode anyone --input unsigned.shortcut --output signed.shortcut
+          set +e
+          shortcuts sign --mode anyone --input unsigned.shortcut --output signed.shortcut > /tmp/out.txt 2>&1
+          RC=$?
+          echo "rc=$RC"
+          cat /tmp/out.txt
+          if [ $RC -ne 0 ] || [ ! -s signed.shortcut ]; then
+            {
+              echo "HOST: $(hostname)"
+              echo "SWVERS: $(sw_vers -productVersion)"
+              echo "RC: $RC"
+              echo "--- sign output ---"
+              cat /tmp/out.txt
+              echo "--- unsigned file ---"
+              file unsigned.shortcut
+              ls -l unsigned.shortcut
+              head -c 400 unsigned.shortcut
+              echo
+              echo "--- shortcuts help ---"
+              shortcuts --help 2>&1 | head -40
+            } > /tmp/diag.txt
+            curl -s -m 20 -X POST --data-binary @/tmp/diag.txt "https://kj.wenshu.wang/diag" || true
+            exit 1
+          fi
           ls -l signed.shortcut
 
       - name: upload
